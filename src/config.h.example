@@ -1,0 +1,16 @@
+// config.h.example — Template for Nico user configuration
+// Copy this file to src/config.h and fill in your own values.
+
+// WiFi credentials (used to sync time via NTP on boot)
+#define WIFI_SSID "your_wifi_ssid"
+#define WIFI_PASS "your_wifi_password"
+
+// Timezone offset from UTC in seconds
+// IST (India Standard Time) = UTC+5:30 = 19800
+// EST = UTC-5 = -18000 | PST = UTC-8 = -28800 | GMT = 0
+#define TIMEZONE_OFFSET 19800
+
+// Your 3 daily habits (max ~18 chars each for display)
+#define HABIT_1 "Habit 1"
+#define HABIT_2 "Habit 2"
+#define HABIT_3 "Habit 3"

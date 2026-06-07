@@ -1,0 +1,208 @@
+// E-Paper 2.7" V2 (SKU 13354, SSD1680) - Hello World
+// ESP32-C3 Super Mini + Software SPI
+
+#include <Arduino.h>
+#include <Adafruit_GFX.h>
+#include <Fonts/FreeMonoBold12pt7b.h>
+#include <Fonts/FreeMonoBold9pt7b.h>
+
+// ============================================
+// WIRING:
+//   DIN (MOSI) → GPIO4
+//   CLK (SCK)  → GPIO6
+//   CS         → GPIO7
+//   DC         → GPIO1
+//   RST        → GPIO2
+//   BUSY       → GPIO3
+// ============================================
+
+#define EPD_CS   7
+#define EPD_DC   1
+#define EPD_RST  2
+#define EPD_BUSY 3
+#define EPD_MOSI 4
+#define EPD_CLK  6
+#define LED_PIN  8
+
+#define EPD_WIDTH  176
+#define EPD_HEIGHT 264
+
+// Frame buffer (1 bit per pixel, 0=black, 1=white)
+// Size = 176/8 * 264 = 22 * 264 = 5808 bytes
+#define BUF_SIZE ((EPD_WIDTH / 8) * EPD_HEIGHT)
+uint8_t framebuffer[BUF_SIZE];
+
+// GFX canvas for drawing - portrait mode (176 wide x 264 tall)
+class EPD_Canvas : public Adafruit_GFX {
+public:
+    EPD_Canvas() : Adafruit_GFX(EPD_WIDTH, EPD_HEIGHT) {}  // Portrait: 176 x 264
+
+    void drawPixel(int16_t x, int16_t y, uint16_t color) override {
+        if (x < 0 || x >= EPD_WIDTH || y < 0 || y >= EPD_HEIGHT) return;
+        // Direct 1:1 mapping to framebuffer
+        uint16_t idx = y * (EPD_WIDTH / 8) + x / 8;
+        uint8_t bit = 7 - (x % 8);
+        if (color == 0) {  // BLACK
+            framebuffer[idx] &= ~(1 << bit);
+        } else {  // WHITE
+            framebuffer[idx] |= (1 << bit);
+        }
+    }
+};
+
+EPD_Canvas canvas;
+
+// Software SPI
+void spi_write(uint8_t data) {
+    for (int i = 7; i >= 0; i--) {
+        digitalWrite(EPD_CLK, LOW);
+        digitalWrite(EPD_MOSI, (data >> i) & 1);
+        delayMicroseconds(2);
+        digitalWrite(EPD_CLK, HIGH);
+        delayMicroseconds(2);
+    }
+    digitalWrite(EPD_CLK, LOW);
+}
+
+void epd_command(uint8_t cmd) {
+    digitalWrite(EPD_DC, LOW);
+    digitalWrite(EPD_CS, LOW);
+    spi_write(cmd);
+    digitalWrite(EPD_CS, HIGH);
+}
+
+void epd_data(uint8_t dat) {
+    digitalWrite(EPD_DC, HIGH);
+    digitalWrite(EPD_CS, LOW);
+    spi_write(dat);
+    digitalWrite(EPD_CS, HIGH);
+}
+
+bool waitBusy(unsigned long timeout_ms = 10000) {
+    delay(5);
+    unsigned long start = millis();
+    while (digitalRead(EPD_BUSY) == HIGH) {
+        if (millis() - start > timeout_ms) return false;
+        delay(10);
+    }
+    return true;
+}
+
+void epd_init() {
+    // Hardware reset
+    digitalWrite(EPD_RST, HIGH); delay(20);
+    digitalWrite(EPD_RST, LOW);  delay(2);
+    digitalWrite(EPD_RST, HIGH); delay(20);
+    waitBusy();
+
+    // Software reset
+    epd_command(0x12);
+    delay(20);
+    waitBusy();
+
+    // Minimal init - matching Waveshare 2.7" V2 example exactly
+    // Only set Y window, Y counter, and data entry mode
+    // Do NOT set 0x01, 0x21, 0x44, 0x4E - use defaults!
+
+    epd_command(0x45);  // RAM Y start/end
+    epd_data(0x00);
+    epd_data(0x00);
+    epd_data(0x07);     // 263 & 0xFF
+    epd_data(0x01);     // 263 >> 8
+
+    epd_command(0x4F);  // RAM Y counter
+    epd_data(0x00);
+    epd_data(0x00);
+
+    epd_command(0x11);  // Data Entry Mode
+    epd_data(0x03);     // X inc, Y inc
+}
+
+void epd_display(uint8_t* buf, int len) {
+    // Write B/W RAM - no explicit counter reset, rely on init defaults
+    epd_command(0x24);
+    digitalWrite(EPD_DC, HIGH);
+    digitalWrite(EPD_CS, LOW);
+    for (int i = 0; i < len; i++) {
+        spi_write(buf[i]);
+    }
+    digitalWrite(EPD_CS, HIGH);
+}
+
+void epd_refresh() {
+    epd_command(0x22);
+    epd_data(0xF7);
+    epd_command(0x20);
+    waitBusy(15000);
+}
+
+void epd_sleep() {
+    epd_command(0x10);
+    epd_data(0x01);
+}
+
+void setup() {
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, HIGH);
+    pinMode(EPD_CS, OUTPUT);
+    pinMode(EPD_DC, OUTPUT);
+    pinMode(EPD_RST, OUTPUT);
+    pinMode(EPD_MOSI, OUTPUT);
+    pinMode(EPD_CLK, OUTPUT);
+    pinMode(EPD_BUSY, INPUT);
+    digitalWrite(EPD_CS, HIGH);
+    digitalWrite(EPD_RST, HIGH);
+    digitalWrite(EPD_CLK, LOW);
+
+    Serial.begin(115200);
+    delay(2000);
+    Serial.println("E-Paper 2.7\" V2 - Hello World");
+
+    // Init display
+    epd_init();
+
+    // Clear framebuffer to white
+    memset(framebuffer, 0xFF, BUF_SIZE);
+
+    // Draw using Adafruit GFX (portrait: 176 wide x 264 tall)
+    canvas.setFont(&FreeMonoBold12pt7b);
+    canvas.setTextColor(0);  // BLACK
+    canvas.setCursor(10, 50);
+    canvas.print("Hello");
+    canvas.setCursor(10, 80);
+    canvas.print("World!");
+
+    canvas.setFont(&FreeMonoBold9pt7b);
+    canvas.setCursor(10, 130);
+    canvas.print("E-Paper 2.7\"");
+    canvas.setCursor(10, 155);
+    canvas.print("V2 (SSD1680)");
+    canvas.setCursor(10, 200);
+    canvas.print("ESP32-C3");
+    canvas.setCursor(10, 225);
+    canvas.print("Super Mini");
+
+    // Draw a border
+    canvas.drawRect(2, 2, 172, 260, 0);
+    canvas.drawRect(3, 3, 170, 258, 0);
+
+    Serial.println("Sending Hello World...");
+
+    // Send framebuffer to display
+    Serial.println("Sending to display...");
+    epd_display(framebuffer, BUF_SIZE);
+
+    // Refresh
+    Serial.println("Refreshing...");
+    epd_refresh();
+    Serial.println("Done!");
+
+    // Sleep to protect display
+    epd_sleep();
+    digitalWrite(LED_PIN, LOW); delay(100);
+    digitalWrite(LED_PIN, HIGH);
+}
+
+void loop() {
+    delay(10000);
+}

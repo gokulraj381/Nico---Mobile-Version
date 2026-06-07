@@ -1,0 +1,38 @@
+.pio
+.vscode/.browse.c_cpp.db*
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch
+
+# User-specific config — copy config.h.example to config.h and fill in
+src/config.h
+
+# Personal photos uploaded to device — add your own via tools/img2epd.py
+data/images/*.bin
+
+# Tool intermediate files
+tools/__pycache__/
+tools/temp/
+tools/*.PNG
+tools/*.png
+tools/*.jpg
+tools/portraits/
+
+# Intermediate/old STL iterations
+front_case_v*.stl
+front_case_fit_check_v*.stl
+front_case_fit_check_bottom_plus3_only.stl
+front_case_fit_check_hole_only_fixed.stl
+front_case_fit_check_lr_fixed.stl
+front_case_fit_check_pin_left_wide.stl
+front_case_fit_check_reverted.stl
+front_case_fit_check_solid.stl
+front_case_fit_check_window_down3.stl
+front_case_fit_check_window_down_again.stl
+front_case_bottom_plus3_only.stl
+front_case_hole_only_fixed.stl
+front_case_lr_fixed.stl
+front_case_pin_left_wide.stl
+front_case_reverted.stl
+front_case_window_down3.stl
+front_case_window_down_again.stl
